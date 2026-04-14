@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ERA→XLS · Remittance Converter</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --ink: #0e0e0e;
+    --paper: #f5f2eb;
+    --cream: #ede9df;
+    --accent: #1a472a;
+    --accent-light: #2d6a4f;
+    --gold: #c9a84c;
+    --gold-light: #e8d5a3;
+    --muted: #7a7268;
+    --border: #d4cfc4;
+    --red: #8b1a1a;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.35;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  header {
+    padding: 48px 0 40px;
+    border-bottom: 2px solid var(--ink);
+    margin-bottom: 48px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .logo-area h1 {
+    font-family: 'Instrument Serif', serif;
+    font-size: clamp(2.2rem, 5vw, 3.2rem);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .logo-area h1 em { font-style: italic; color: var(--accent); }
+
+  .logo-area p {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+
+  .badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    background: var(--accent);
+    color: #fff;
+    padding: 4px 10px;
+    border-radius: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+    align-self: flex-start;
+  }
+
+  /* ── API KEY BANNER ── */
+  .api-banner {
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--gold);
+    border-radius: 4px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .api-banner.configured {
+    border-left-color: var(--accent);
+    background: #ecf2ee;
+  }
+
+  .api-banner-icon {
+    font-size: 1.2rem;
+    flex-shrink: 0;
+  }
+
+  .api-banner-text { flex: 1; }
+
+  .api-banner-text strong {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+
+  .api-banner-text span {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+
+  .api-banner-text span.key-preview {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .api-setup-btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    background: var(--ink);
+    color: #fff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 2px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    white-space: nowrap;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+
+  .api-setup-btn:hover { background: var(--accent); }
+  .api-setup-btn.secondary {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .api-setup-btn.secondary:hover { border-color: var(--red); color: var(--red); background: transparent; }
+
+  /* ── API KEY MODAL ── */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(14,14,14,0.6);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    backdrop-filter: blur(2px);
+  }
+
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 36px;
+    max-width: 480px;
+    width: 100%;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.2);
+    animation: modalIn 0.2s ease;
+  }
+
+  @keyframes modalIn {
+    from { opacity: 0; transform: translateY(12px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .modal h2 {
+    font-family: 'Instrument Serif', serif;
+    font-size: 1.6rem;
+    font-weight: 400;
+    margin-bottom: 8px;
+  }
+
+  .modal h2 em { color: var(--accent); font-style: italic; }
+
+  .modal > p {
+    font-size: 0.85rem;
+    color: var(--muted);
+    line-height: 1.55;
+    margin-bottom: 24px;
+  }
+
+  .modal > p a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .field label {
+    display: block;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .key-input-wrap {
+    position: relative;
+    margin-bottom: 20px;
+  }
+
+  .key-input-wrap input {
+    width: 100%;
+    padding: 12px 44px 12px 14px;
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.82rem;
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .key-input-wrap input:focus { border-color: var(--accent); }
+
+  .eye-btn {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--muted);
+    padding: 4px;
+    display: flex;
+  }
+
+  .eye-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+
+  .modal-note {
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 10px 14px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-bottom: 24px;
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+  }
+
+  .modal-note::before { content: '🔒'; flex-shrink: 0; }
+
+  .modal-actions { display: flex; gap: 10px; }
+
+  .modal-save {
+    flex: 1;
+    padding: 12px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 3px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .modal-save:hover { background: var(--accent-light); }
+
+  .modal-cancel {
+    padding: 12px 20px;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .modal-cancel:hover { border-color: var(--ink); color: var(--ink); }
+
+  /* ── DROP ZONE ── */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    background: var(--cream);
+    border-radius: 4px;
+    padding: 56px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .drop-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, transparent 60%, var(--gold-light) 200%);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: #ecf2ee;
+  }
+
+  .drop-zone:hover::before, .drop-zone.drag-over::before { opacity: 1; }
+  .drop-zone.drag-over { border-style: solid; transform: scale(1.005); }
+  .drop-zone.file-selected { background: #ecf2ee; border-color: var(--accent); border-style: solid; }
+
+  .drop-icon {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 20px;
+    background: var(--ink);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+  }
+
+  .drop-zone:hover .drop-icon { background: var(--accent); }
+  .drop-icon svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .drop-zone h2 { font-family: 'Instrument Serif', serif; font-size: 1.5rem; font-weight: 400; margin-bottom: 8px; }
+  .drop-zone p { font-size: 0.88rem; color: var(--muted); margin-bottom: 20px; }
+
+  .browse-btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    background: var(--ink);
+    color: #fff;
+    border: none;
+    padding: 10px 24px;
+    border-radius: 2px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    transition: background 0.2s;
+  }
+
+  .browse-btn:hover { background: var(--accent); }
+  #file-input { display: none; }
+
+  .file-info {
+    display: none;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    background: var(--cream);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    margin-top: 16px;
+  }
+
+  .file-info.visible { display: flex; }
+
+  .file-icon {
+    width: 40px;
+    height: 40px;
+    background: var(--red);
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    color: #fff;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+  }
+
+  .file-details { flex: 1; text-align: left; }
+  .file-name { font-size: 0.88rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 400px; }
+  .file-size { font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+
+  .remove-btn {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 4px 10px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .remove-btn:hover { border-color: var(--red); color: var(--red); }
+
+  .convert-btn {
+    width: 100%;
+    margin-top: 20px;
+    padding: 16px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    font-family: 'Instrument Serif', serif;
+    font-size: 1.2rem;
+    font-style: italic;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    letter-spacing: 0.01em;
+  }
+
+  .convert-btn.visible { display: flex; }
+  .convert-btn:hover { background: var(--accent-light); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(26,71,42,0.25); }
+  .convert-btn:active { transform: translateY(0); }
+  .convert-btn:disabled { background: var(--muted); cursor: not-allowed; transform: none; box-shadow: none; }
+
+  .progress-area { display: none; margin-top: 24px; }
+  .progress-area.visible { display: block; }
+
+  .status-line { display: flex; align-items: center; gap: 10px; font-family: 'DM Mono', monospace; font-size: 0.78rem; color: var(--muted); margin-bottom: 10px; }
+
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .progress-bar-track { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; width: 0%; transition: width 0.5s ease; }
+
+  .steps { display: flex; gap: 0; margin-top: 16px; }
+  .step { flex: 1; display: flex; align-items: center; gap: 6px; font-family: 'DM Mono', monospace; font-size: 0.68rem; color: var(--border); text-transform: uppercase; letter-spacing: 0.05em; transition: color 0.3s; }
+  .step.active { color: var(--accent); }
+  .step.done { color: var(--gold); }
+  .step-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+  .result-area { display: none; margin-top: 24px; padding: 24px; background: var(--cream); border: 1px solid var(--accent); border-radius: 4px; animation: slideIn 0.3s ease; }
+  .result-area.visible { display: block; }
+
+  @keyframes slideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  .result-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .checkmark { width: 32px; height: 32px; background: var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .checkmark svg { width: 16px; height: 16px; stroke: #fff; stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .result-title { font-family: 'Instrument Serif', serif; font-size: 1.2rem; font-weight: 400; }
+  .result-subtitle { font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+  .stat-card { background: var(--paper); border: 1px solid var(--border); border-radius: 3px; padding: 12px 14px; }
+  .stat-label { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+  .stat-value { font-family: 'Instrument Serif', serif; font-size: 1.3rem; color: var(--accent); }
+
+  .download-btn { width: 100%; padding: 14px; background: var(--ink); color: #fff; border: none; border-radius: 3px; font-family: 'DM Mono', monospace; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .download-btn:hover { background: var(--accent); transform: translateY(-1px); }
+  .download-btn svg { width: 16px; height: 16px; stroke: #fff; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+  .convert-another { display: block; text-align: center; margin-top: 12px; font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--muted); background: none; border: none; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .convert-another:hover { color: var(--accent); }
+
+  .error-area { display: none; margin-top: 16px; padding: 14px 18px; background: #fdf0f0; border: 1px solid #d4a0a0; border-radius: 3px; font-family: 'DM Mono', monospace; font-size: 0.78rem; color: var(--red); }
+  .error-area.visible { display: block; }
+
+  .features { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--border); }
+  .features-label { font-family: 'DM Mono', monospace; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin-bottom: 24px; }
+  .features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .feature h3 { font-family: 'Instrument Serif', serif; font-size: 1rem; font-weight: 400; margin-bottom: 6px; }
+  .feature h3 em { color: var(--accent); }
+  .feature p { font-size: 0.82rem; color: var(--muted); line-height: 1.55; }
+
+  footer { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  footer p { font-family: 'DM Mono', monospace; font-size: 0.68rem; color: var(--muted); }
+
+  @media (max-width: 560px) {
+    .features-grid { grid-template-columns: 1fr; gap: 16px; }
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    header { flex-direction: column; align-items: flex-start; }
+    .modal { padding: 24px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="logo-area">
+      <h1>ERA <em>→</em> Excel</h1>
+      <p>Remittance Advice Converter · AI Powered</p>
+    </div>
+    <span class="badge">Beta</span>
+  </header>
+
+  <!-- API Key Banner -->
+  <div class="api-banner" id="apiBanner">
+    <div class="api-banner-icon">🔑</div>
+    <div class="api-banner-text">
+      <strong id="bannerTitle">Anthropic API Key Required</strong>
+      <span id="bannerSub">Your key is stored locally in your browser — never sent anywhere except the Anthropic API.</span>
+    </div>
+    <button class="api-setup-btn" id="bannerBtn" onclick="openModal()">Set Up Key</button>
+  </div>
+
+  <!-- Drop Zone -->
+  <div class="drop-zone" id="dropZone">
+    <div class="drop-icon">
+      <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    </div>
+    <h2>Drop your ERA PDF here</h2>
+    <p>Humana, Medicare, Medicaid & more · Any remittance format</p>
+    <button class="browse-btn" onclick="document.getElementById('file-input').click()">Browse Files</button>
+    <input type="file" id="file-input" accept=".pdf">
+  </div>
+
+  <div class="file-info" id="fileInfo">
+    <div class="file-icon">PDF</div>
+    <div class="file-details">
+      <div class="file-name" id="fileName">filename.pdf</div>
+      <div class="file-size" id="fileSize">0 KB</div>
+    </div>
+    <button class="remove-btn" onclick="resetState()">Remove</button>
+  </div>
+
+  <button class="convert-btn" id="convertBtn" onclick="convertERA()">
+    <svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
+    Convert to Excel
+  </button>
+
+  <div class="progress-area" id="progressArea">
+    <div class="status-line">
+      <div class="spinner"></div>
+      <span id="statusText">Reading PDF…</span>
+    </div>
+    <div class="progress-bar-track">
+      <div class="progress-bar-fill" id="progressBar"></div>
+    </div>
+    <div class="steps">
+      <div class="step active" id="step1"><div class="step-dot"></div>Read</div>
+      <div class="step" id="step2"><div class="step-dot"></div>Extract</div>
+      <div class="step" id="step3"><div class="step-dot"></div>Build</div>
+      <div class="step" id="step4"><div class="step-dot"></div>Done</div>
+    </div>
+  </div>
+
+  <div class="error-area" id="errorArea"></div>
+
+  <div class="result-area" id="resultArea">
+    <div class="result-header">
+      <div class="checkmark"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <div>
+        <div class="result-title">Conversion Complete</div>
+        <div class="result-subtitle" id="resultSubtitle">ERA successfully parsed</div>
+      </div>
+    </div>
+    <div class="stats-grid" id="statsGrid"></div>
+    <button class="download-btn" id="downloadBtn">
+      <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Download Excel File
+    </button>
+    <button class="convert-another" onclick="resetState()">Convert another file</button>
+  </div>
+
+  <section class="features">
+    <p class="features-label">What gets extracted</p>
+    <div class="features-grid">
+      <div class="feature">
+        <h3>Check <em>Summary</em></h3>
+        <p>Payer info, EFT trace number, payment amount, payee details, and transaction date.</p>
+      </div>
+      <div class="feature">
+        <h3>Claims <em>Detail</em></h3>
+        <p>Every claim line: patient, dates, charges, payments, adjustments, remark codes, and payer codes.</p>
+      </div>
+      <div class="feature">
+        <h3>Patient <em>Rollup</em></h3>
+        <p>Totals summarized by patient — charges, payments, and patient responsibility at a glance.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p>ERA → Excel · Powered by Claude AI</p>
+    <p>PDF data is processed securely & not stored</p>
+  </footer>
+
+</div>
+
+<!-- API Key Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h2>Set your <em>API Key</em></h2>
+    <p>
+      You need a free Anthropic API key to use this tool. Get one at
+      <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>
+      — create an account, go to <strong>API Keys</strong>, and click <strong>Create Key</strong>.
+    </p>
+    <div class="field">
+      <label>Anthropic API Key</label>
+      <div class="key-input-wrap">
+        <input type="password" id="apiKeyInput" placeholder="sk-ant-api03-…" autocomplete="off" spellcheck="false">
+        <button class="eye-btn" onclick="toggleEye()" id="eyeBtn">
+          <svg viewBox="0 0 24 24" id="eyeIcon"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="modal-note">
+      Your key is saved only in your browser's localStorage. It is sent directly to the Anthropic API and nowhere else.
+    </div>
+    <div class="modal-actions">
+      <button class="modal-cancel" onclick="closeModal()">Cancel</button>
+      <button class="modal-save" onclick="saveKey()">Save & Continue</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentFile = null;
+let excelBlob = null;
+let excelFilename = '';
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('file-input');
+const fileInfo = document.getElementById('fileInfo');
+const convertBtn = document.getElementById('convertBtn');
+const progressArea = document.getElementById('progressArea');
+const errorArea = document.getElementById('errorArea');
+const resultArea = document.getElementById('resultArea');
+
+// ── API KEY MANAGEMENT ──
+function getKey() { return localStorage.getItem('anthropic_api_key') || ''; }
+
+function updateBanner() {
+  const key = getKey();
+  const banner = document.getElementById('apiBanner');
+  const title = document.getElementById('bannerTitle');
+  const sub = document.getElementById('bannerSub');
+  const btn = document.getElementById('bannerBtn');
+  if (key) {
+    banner.classList.add('configured');
+    title.textContent = 'API Key Configured';
+    sub.innerHTML = `<span class="key-preview">${key.slice(0,12)}…${key.slice(-4)}</span> · Saved in your browser`;
+    btn.textContent = 'Change Key';
+    btn.className = 'api-setup-btn secondary';
+  } else {
+    banner.classList.remove('configured');
+    title.textContent = 'Anthropic API Key Required';
+    sub.textContent = 'Your key is stored locally in your browser — never sent anywhere except the Anthropic API.';
+    btn.textContent = 'Set Up Key';
+    btn.className = 'api-setup-btn';
+  }
+}
+
+function openModal() {
+  document.getElementById('apiKeyInput').value = getKey();
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('open');
+}
+
+function saveKey() {
+  const val = document.getElementById('apiKeyInput').value.trim();
+  if (!val.startsWith('sk-')) {
+    document.getElementById('apiKeyInput').style.borderColor = 'var(--red)';
+    return;
+  }
+  localStorage.setItem('anthropic_api_key', val);
+  closeModal();
+  updateBanner();
+}
+
+function toggleEye() {
+  const inp = document.getElementById('apiKeyInput');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+
+document.getElementById('modalOverlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('modalOverlay')) closeModal();
+});
+
+// ── FILE HANDLING ──
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type === 'application/pdf') setFile(file);
+  else showError('Please drop a PDF file.');
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) setFile(e.target.files[0]); });
+
+function setFile(file) {
+  currentFile = file;
+  document.getElementById('fileName').textContent = file.name;
+  document.getElementById('fileSize').textContent = formatBytes(file.size);
+  fileInfo.classList.add('visible');
+  convertBtn.classList.add('visible');
+  dropZone.classList.add('file-selected');
+  errorArea.classList.remove('visible');
+  resultArea.classList.remove('visible');
+}
+
+function resetState() {
+  currentFile = null; excelBlob = null;
+  fileInput.value = '';
+  fileInfo.classList.remove('visible');
+  convertBtn.classList.remove('visible');
+  progressArea.classList.remove('visible');
+  resultArea.classList.remove('visible');
+  errorArea.classList.remove('visible');
+  dropZone.classList.remove('file-selected');
+  convertBtn.disabled = false;
+  convertBtn.innerHTML = `<svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>Convert to Excel`;
+}
+
+function setStep(n, pct) {
+  ['step1','step2','step3','step4'].forEach((id, i) => {
+    document.getElementById(id).className = 'step' + (i+1 < n ? ' done' : i+1 === n ? ' active' : '');
+  });
+  document.getElementById('progressBar').style.width = pct + '%';
+}
+
+function showError(msg) {
+  errorArea.textContent = '⚠ ' + msg;
+  errorArea.classList.add('visible');
+  progressArea.classList.remove('visible');
+  convertBtn.disabled = false;
+  convertBtn.innerHTML = `<svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>Convert to Excel`;
+}
+
+function formatBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+
+function formatCurrency(n) {
+  return '$' + Number(n).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+
+async function convertERA() {
+  const apiKey = getKey();
+  if (!apiKey) { openModal(); return; }
+  if (!currentFile) return;
+
+  convertBtn.disabled = true;
+  errorArea.classList.remove('visible');
+  resultArea.classList.remove('visible');
+  progressArea.classList.add('visible');
+
+  setStep(1, 10);
+  document.getElementById('statusText').textContent = 'Reading PDF…';
+
+  const base64 = await new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = () => rej(new Error('Failed to read file'));
+    r.readAsDataURL(currentFile);
+  });
+
+  setStep(2, 35);
+  document.getElementById('statusText').textContent = 'Extracting claims with AI…';
+
+  const prompt = `You are an ERA (Electronic Remittance Advice) parser. Extract ALL structured data from this ERA PDF.
+
+Return ONLY a valid JSON object with this exact structure (no markdown, no backticks):
+{
+  "summary": {
+    "payer": "",
+    "payee_name": "",
+    "payee_tax_id": "",
+    "payee_id": "",
+    "eft_trace": "",
+    "eft_date": "",
+    "payment_amount": 0,
+    "transaction_date": ""
+  },
+  "claims": [
+    {
+      "patient_name": "",
+      "patient_id": "",
+      "claim_number": "",
+      "dos_start": "",
+      "dos_end": "",
+      "claim_received_date": "",
+      "group_policy": "",
+      "facility_type": "",
+      "claim_frequency": "",
+      "contract_hdr": "",
+      "claim_status_code": "",
+      "claim_charge": 0,
+      "claim_payment": 0,
+      "patient_resp": 0,
+      "lines": [
+        {
+          "line_ctrl_nmbr": "",
+          "dos_start": "",
+          "dos_end": "",
+          "rend_prov_id": "",
+          "units": 0,
+          "charge": 0,
+          "adj_amount": 0,
+          "payment": 0,
+          "remark_payer_code": ""
+        }
+      ]
+    }
+  ]
+}
+
+Extract ALL claims and ALL line items. Be thorough and accurate with all dollar amounts.`;
+
+  let parsed;
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 8000,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: base64 } },
+            { type: 'text', text: prompt }
+          ]
+        }]
+      })
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      if (resp.status === 401) {
+        localStorage.removeItem('anthropic_api_key');
+        updateBanner();
+        throw new Error('Invalid API key. Please check and re-enter your key.');
+      }
+      throw new Error(err.error?.message || `API error ${resp.status}`);
+    }
+
+    const data = await resp.json();
+    const text = data.content.map(b => b.text || '').join('').trim();
+    const jsonStr = text.replace(/^```json?\s*/i, '').replace(/```\s*$/i, '').trim();
+    parsed = JSON.parse(jsonStr);
+  } catch (e) {
+    showError('AI extraction failed: ' + e.message);
+    return;
+  }
+
+  setStep(3, 70);
+  document.getElementById('statusText').textContent = 'Building Excel workbook…';
+
+  try {
+    const wb = buildExcel(parsed);
+    setStep(4, 100);
+    document.getElementById('statusText').textContent = 'Done!';
+
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    excelBlob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    excelFilename = 'ERA_' + (parsed.summary.eft_trace || 'converted') + '.xlsx';
+
+    const claims = parsed.claims || [];
+    const paidClaims = claims.filter(c => c.claim_payment > 0);
+    const totalCharge = claims.reduce((s, c) => s + (c.claim_charge || 0), 0);
+    const totalPaid = claims.reduce((s, c) => s + (c.claim_payment || 0), 0);
+    const totalResp = claims.reduce((s, c) => s + (c.patient_resp || 0), 0);
+    const patients = new Set(claims.map(c => c.patient_id)).size;
+
+    document.getElementById('statsGrid').innerHTML = `
+      <div class="stat-card"><div class="stat-label">Total Claims</div><div class="stat-value">${claims.length}</div></div>
+      <div class="stat-card"><div class="stat-label">Patients</div><div class="stat-value">${patients}</div></div>
+      <div class="stat-card"><div class="stat-label">Paid Claims</div><div class="stat-value">${paidClaims.length}</div></div>
+      <div class="stat-card"><div class="stat-label">Total Charges</div><div class="stat-value" style="font-size:1rem">${formatCurrency(totalCharge)}</div></div>
+      <div class="stat-card"><div class="stat-label">Total Paid</div><div class="stat-value" style="font-size:1rem;color:var(--accent)">${formatCurrency(totalPaid)}</div></div>
+      <div class="stat-card"><div class="stat-label">Patient Resp</div><div class="stat-value" style="font-size:1rem">${formatCurrency(totalResp)}</div></div>
+    `;
+
+    document.getElementById('resultSubtitle').textContent =
+      `${claims.length} claims · ${patients} patients · ${parsed.summary.payer || 'ERA'}`;
+
+    document.getElementById('downloadBtn').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(excelBlob);
+      a.download = excelFilename;
+      a.click();
+    };
+
+    setTimeout(() => {
+      progressArea.classList.remove('visible');
+      resultArea.classList.add('visible');
+      convertBtn.classList.remove('visible');
+    }, 600);
+
+  } catch (e) {
+    showError('Excel build failed: ' + e.message);
+  }
+}
+
+function buildExcel(data) {
+  const { summary, claims } = data;
+  const wb = XLSX.utils.book_new();
+
+  const sumRows = [
+    ['ERA Check Summary', ''], ['', ''],
+    ['Payer', summary.payer || ''],
+    ['Payee Name', summary.payee_name || ''],
+    ['Payee Tax ID', summary.payee_tax_id || ''],
+    ['Payee ID', summary.payee_id || ''],
+    ['EFT Trace Number', summary.eft_trace || ''],
+    ['EFT Date', summary.eft_date || ''],
+    ['Payment Amount', summary.payment_amount || 0],
+    ['Transaction Date', summary.transaction_date || ''],
+  ];
+  const ws1 = XLSX.utils.aoa_to_sheet(sumRows);
+  ws1['!cols'] = [{ wch: 22 }, { wch: 36 }];
+  XLSX.utils.book_append_sheet(wb, ws1, 'Check Summary');
+
+  const headers = ['Patient Name','Patient ID','Claim Number','DOS Start','DOS End','Claim Received','Group/Policy','Facility Type','Frequency','Contract Hdr','Status Code','Claim Charge','Claim Payment','Patient Resp','Line Ctrl Nmbr','Rend Prov ID','Units','Charge','Adj Amount','Line Payment','Remark/Payer Code'];
+  const rows = [headers];
+  for (const c of (claims || [])) {
+    for (const l of (c.lines || [{}])) {
+      rows.push([c.patient_name, c.patient_id, c.claim_number, c.dos_start, c.dos_end, c.claim_received_date, c.group_policy, c.facility_type, c.claim_frequency, c.contract_hdr, c.claim_status_code, c.claim_charge, c.claim_payment, c.patient_resp, l.line_ctrl_nmbr, l.rend_prov_id, l.units, l.charge, l.adj_amount, l.payment, l.remark_payer_code]);
+    }
+  }
+  const moneyIdxs = [11,12,13,17,18,19];
+  const totRow = new Array(21).fill('');
+  totRow[0] = 'TOTALS';
+  moneyIdxs.forEach(i => { totRow[i] = rows.slice(1).reduce((s,r) => s + (Number(r[i])||0), 0); });
+  rows.push(totRow);
+  const ws2 = XLSX.utils.aoa_to_sheet(rows);
+  ws2['!cols'] = [22,14,22,12,12,14,12,10,10,22,10,13,13,12,18,13,8,12,12,12,16].map(w => ({ wch: w }));
+  XLSX.utils.book_append_sheet(wb, ws2, 'Claims Detail');
+
+  const patMap = {};
+  for (const c of (claims || [])) {
+    const key = c.patient_id || c.patient_name;
+    if (!patMap[key]) patMap[key] = { name: c.patient_name, id: c.patient_id, charge: 0, payment: 0, resp: 0, count: 0 };
+    patMap[key].charge += c.claim_charge || 0;
+    patMap[key].payment += c.claim_payment || 0;
+    patMap[key].resp += c.patient_resp || 0;
+    patMap[key].count += 1;
+  }
+  const psRows = [['Patient Name','Patient ID','Claims','Total Charges','Total Payments','Patient Resp']];
+  let gc=0,gch=0,gpm=0,gr=0;
+  for (const p of Object.values(patMap)) {
+    psRows.push([p.name, p.id, p.count, p.charge, p.payment, p.resp]);
+    gc+=p.count; gch+=p.charge; gpm+=p.payment; gr+=p.resp;
+  }
+  psRows.push(['GRAND TOTAL','',gc,gch,gpm,gr]);
+  const ws3 = XLSX.utils.aoa_to_sheet(psRows);
+  ws3['!cols'] = [24,15,8,16,16,16].map(w => ({ wch: w }));
+  XLSX.utils.book_append_sheet(wb, ws3, 'Patient Summary');
+
+  return wb;
+}
+
+// Init
+updateBanner();
+if (!getKey()) openModal();
+</script>
+</body>
+</html>
